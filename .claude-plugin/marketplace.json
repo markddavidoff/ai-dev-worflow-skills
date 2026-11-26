@@ -1,0 +1,26 @@
+{
+  "name": "ai-development-skills",
+  "owner": {
+    "name": "Mark Davidoff"
+  },
+  "metadata": {
+    "description": "AI development skills marketplace: tools for keeping Claude Code sessions pausable, resumable, and checkpointed across interruptions.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "session-continuity",
+      "source": "./plugins/session-continuity",
+      "description": "Pause, checkpoint, and cleanly resume Claude Code sessions without losing context.",
+      "version": "0.1.0",
+      "category": "productivity",
+      "keywords": [
+        "session",
+        "resume",
+        "pause",
+        "checkpoint",
+        "continuity"
+      ]
+    }
+  ]
+}

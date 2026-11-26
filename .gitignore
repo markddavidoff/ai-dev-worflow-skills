@@ -1,0 +1,7 @@
+.superpowers/
+.claude/worktrees/
+__pycache__/
+*.pyc
+.DS_Store
+node_modules/
+.oss-leak-guard.blocklist

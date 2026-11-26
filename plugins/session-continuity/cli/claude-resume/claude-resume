@@ -1,0 +1,362 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+find_resume() {
+    local dir="$PWD"
+    while [[ "$dir" != "/" ]]; do
+        if [[ -f "$dir/RESUME-PROMPT.md" ]]; then
+            echo "$dir/RESUME-PROMPT.md"
+            return 0
+        fi
+        [[ "$dir" == "$HOME" ]] && break
+        dir="$(dirname "$dir")"
+    done
+    return 1
+}
+
+# Find the nearest RESUME-PROMPT.md from the current directory up to the top of
+# the current git worktree (inclusive). Returns 1 outside a git repo or when no
+# directory on that path holds one. The walk never crosses the worktree's top
+# level, so a stray prompt in a parent directory outside the repo cannot win,
+# and a sibling project's prompt is never considered. Paths are physical
+# (symlinks resolved) so the comparison with `git rev-parse --show-toplevel`,
+# which is also physical, is reliable (macOS /var → /private/var).
+find_resume_in_worktree() {
+    local top dir
+    top="$(git rev-parse --show-toplevel 2>/dev/null)" || return 1
+    dir="$(pwd -P)"
+    while true; do
+        if [[ -f "$dir/RESUME-PROMPT.md" ]]; then
+            echo "$dir/RESUME-PROMPT.md"
+            return 0
+        fi
+        [[ "$dir" == "$top" || "$dir" == "/" ]] && break
+        dir="$(dirname "$dir")"
+    done
+    return 1
+}
+
+# Find every RESUME-PROMPT.md at or below a directory, one path per line.
+# A project's checkpoint is not always at the worktree root — nested projects
+# (e.g. experiments/<name>/RESUME-PROMPT.md inside a monorepo worktree) are the
+# common case that root-only matching missed. Prune the heavy/duplicative dirs:
+# .git and node_modules for speed, and .claude/worktrees so a search of the main
+# tree does not also descend into linked worktrees (each is enumerated
+# separately by `git worktree list`, which would otherwise double-count).
+find_resumes_in_dir() {
+    local dir="$1"
+    [[ -d "$dir" ]] || return 0
+    find "$dir" \
+        \( -name .git -o -name node_modules -o -path '*/.claude/worktrees' \) -prune -o \
+        -type f -name RESUME-PROMPT.md -print 2>/dev/null | sort
+}
+
+# Find RESUME-PROMPT.md files inside a named git worktree (at any depth).
+# Matches the worktree whose directory basename equals NAME (or NAME with / replaced by +,
+# since EnterWorktree converts slashes to plus signs when naming directories).
+# Prints every match (one per line); returns 1 if the worktree is not found or holds none.
+find_worktree_resume() {
+    local name="$1"
+    local alt_name="${name//\//+}"
+    local wt_path basename found
+    while IFS= read -r wt_path; do
+        basename="${wt_path##*/}"
+        if [[ "$basename" == "$name" || "$basename" == "$alt_name" ]]; then
+            found="$(find_resumes_in_dir "$wt_path")"
+            [[ -n "$found" ]] || return 1
+            echo "$found"
+            return 0
+        fi
+    done < <(git worktree list 2>/dev/null | awk '{print $1}')
+    return 1
+}
+
+# Find RESUME-PROMPT.md in every git worktree of the current repo (at any depth).
+# Silently returns nothing when not in a git repo.
+find_all_worktree_resumes() {
+    local wt_path
+    while IFS= read -r wt_path; do
+        find_resumes_in_dir "$wt_path"
+    done < <(git worktree list 2>/dev/null | awk '{print $1}')
+}
+
+# Portable file modification time → "YYYY-MM-DD HH:MM"
+format_mtime() {
+    local file="$1"
+    if stat --version >/dev/null 2>&1; then
+        # GNU stat (Linux)
+        stat -c "%y" "$file" 2>/dev/null | cut -d'.' -f1 | sed 's/:[0-9]*$//'
+    else
+        # BSD stat (macOS)
+        stat -f "%Sm" -t "%Y-%m-%d %H:%M" "$file" 2>/dev/null
+    fi
+}
+
+# Replace $HOME prefix with ~ for display.
+pretty_path() {
+    echo "${1/#$HOME/\~}"
+}
+
+# Interactive picker when multiple resume files are found.
+# Prints the selected file path to stdout; all UI goes to stderr.
+pick_resume_interactive() {
+    local files=("$@")
+    local count=${#files[@]}
+    local display=()
+    local i file mtime dir basename
+
+    for ((i = 0; i < count; i++)); do
+        file="${files[$i]}"
+        dir="${file%/RESUME-PROMPT.md}"
+        basename="${dir##*/}"
+        mtime=$(format_mtime "$file")
+        display+=("$(printf "%-38s  [%s]  %s" "$basename" "$mtime" "$(pretty_path "$dir")")")
+    done
+
+    if command -v fzf >/dev/null 2>&1; then
+        local indexed=()
+        for ((i = 0; i < count; i++)); do
+            indexed+=("$(printf "%d\t%s" "$i" "${display[$i]}")")
+        done
+        local selected_idx
+        selected_idx=$(printf '%s\n' "${indexed[@]}" |
+            fzf --height=~50% --prompt="Resume project: " --no-sort --reverse \
+                --delimiter=$'\t' --with-nth=2 |
+            cut -f1) || {
+            echo "Aborted." >&2
+            return 1
+        }
+        [[ -z "$selected_idx" ]] && { echo "Aborted." >&2; return 1; }
+        echo "${files[$selected_idx]}"
+    else
+        echo "" >&2
+        echo "Multiple resume prompts found:" >&2
+        echo "" >&2
+        for ((i = 0; i < count; i++)); do
+            printf "  [%d] %s\n" $((i + 1)) "${display[$i]}" >&2
+        done
+        echo "" >&2
+        local choice
+        while true; do
+            printf "Choose [1-%d] (q to quit): " "$count" >&2
+            read -r choice
+            [[ "$choice" == "q" || "$choice" == "Q" ]] && { echo "Aborted." >&2; return 1; }
+            if [[ "$choice" =~ ^[0-9]+$ ]] && ((choice >= 1 && choice <= count)); then
+                echo "${files[$((choice - 1))]}"
+                return 0
+            fi
+            printf "  Please enter a number between 1 and %d.\n" "$count" >&2
+        done
+    fi
+}
+
+# Split argv into:
+#   - RESUME_FILE    : an optional explicit RESUME-PROMPT.md path (leading non-flag arg)
+#   - CLAUDE_SUFFIX  : value of --claude-suffix / --claude-prefix flag (e.g. 2 → run `claude2`)
+#   - WORKTREE_NAME  : value of --worktree (consumed to locate RESUME-PROMPT.md; also forwarded to claude)
+#   - CLAUDE_ARGS    : everything else, forwarded verbatim to claude (e.g. --resume <uuid>)
+# --claude-suffix/--claude-prefix accepts `--claude-suffix 2` or `--claude-suffix=2`.
+parse_args() {
+    RESUME_FILE=""
+    CLAUDE_SUFFIX=""
+    WORKTREE_NAME=""
+    CLAUDE_ARGS=()
+    if [[ $# -gt 0 && "$1" != -* ]]; then
+        RESUME_FILE="$1"
+        shift
+    fi
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --claude-suffix|--claude-prefix)
+                if [[ $# -lt 2 ]]; then
+                    echo "Error: $1 requires a value (e.g. $1 2)" >&2
+                    return 1
+                fi
+                CLAUDE_SUFFIX="$2"
+                shift 2
+                ;;
+            --claude-suffix=*|--claude-prefix=*)
+                CLAUDE_SUFFIX="${1#*=}"
+                shift
+                ;;
+            --worktree)
+                if [[ $# -lt 2 ]]; then
+                    echo "Error: --worktree requires a value" >&2
+                    return 1
+                fi
+                WORKTREE_NAME="$2"
+                # A user may type the on-disk directory basename, in which
+                # EnterWorktree encodes branch slashes as "+" (feat/x → feat+x).
+                # claude rejects "+" as an invalid worktree-name character, so
+                # forward the slash form; "+" is never valid, so the swap is safe.
+                CLAUDE_ARGS+=("$1" "${2//+//}")
+                shift 2
+                ;;
+            --worktree=*)
+                WORKTREE_NAME="${1#*=}"
+                CLAUDE_ARGS+=("--worktree=${WORKTREE_NAME//+//}")
+                shift
+                ;;
+            *)
+                CLAUDE_ARGS+=("$1")
+                shift
+                ;;
+        esac
+    done
+}
+
+# Load flags from RESUME-FLAGS.md located alongside a given RESUME-PROMPT.md.
+# Reads non-empty, non-comment lines and appends them to RESUME_FLAGS array.
+load_resume_flags() {
+    local resume_prompt="$1"
+    local dir="${resume_prompt%/*}"
+    local flags_file="$dir/RESUME-FLAGS.md"
+    RESUME_FLAGS=()
+    [[ -f "$flags_file" ]] || return 0
+    local line
+    while IFS= read -r line; do
+        # Skip blank lines and comments
+        [[ -z "$line" || "$line" == \#* ]] && continue
+        # Split line into words (handles "--model claude-opus-4-8" as two args)
+        local -a words
+        read -ra words <<< "$line"
+        # A whitespace-only line yields no words; guard the empty expansion.
+        RESUME_FLAGS+=(${words[@]+"${words[@]}"})
+    done < "$flags_file"
+}
+
+# Check if a flag already exists in CLAUDE_ARGS (user-supplied takes precedence).
+# For flags like --model that take a value, checks the flag name only.
+flag_already_set() {
+    local flag="$1"
+    local arg
+    # Guard the expansion: under bash < 4.4 (macOS ships 3.2) + `set -u`,
+    # "${CLAUDE_ARGS[@]}" on an empty array raises "unbound variable".
+    for arg in ${CLAUDE_ARGS[@]+"${CLAUDE_ARGS[@]}"}; do
+        [[ "$arg" == "$flag" ]] && return 0
+    done
+    return 1
+}
+
+# Merge RESUME_FLAGS into CLAUDE_ARGS, skipping flags already set by the user.
+merge_resume_flags() {
+    local merged=()
+    local i=0
+    while (( i < ${#RESUME_FLAGS[@]} )); do
+        local flag="${RESUME_FLAGS[$i]}"
+        if [[ "$flag" == --* ]]; then
+            if flag_already_set "$flag"; then
+                # Skip this flag; if it takes a value, skip that too
+                if (( i + 1 < ${#RESUME_FLAGS[@]} )) && [[ "${RESUME_FLAGS[$((i+1))]}" != --* ]]; then
+                    (( i += 2 ))
+                else
+                    (( i += 1 ))
+                fi
+            else
+                merged+=("$flag")
+                (( i += 1 ))
+                # If next element is a value (not a flag), include it too
+                if (( i < ${#RESUME_FLAGS[@]} )) && [[ "${RESUME_FLAGS[$i]}" != --* ]]; then
+                    merged+=("${RESUME_FLAGS[$i]}")
+                    (( i += 1 ))
+                fi
+            fi
+        else
+            merged+=("$flag")
+            (( i += 1 ))
+        fi
+    done
+    if [[ ${#merged[@]} -gt 0 ]]; then
+        echo "Restoring session flags: ${merged[*]}" >&2
+        # CLAUDE_ARGS may be empty here — guard it (see flag_already_set).
+        CLAUDE_ARGS=("${merged[@]}" ${CLAUDE_ARGS[@]+"${CLAUDE_ARGS[@]}"})
+    fi
+}
+
+copy_to_clipboard() {
+    local file="$1"
+    if command -v pbcopy &>/dev/null; then
+        pbcopy < "$file"
+        echo "Prompt copied to clipboard — paste it as your first message." >&2
+    elif command -v xclip &>/dev/null; then
+        xclip -selection clipboard < "$file"
+        echo "Prompt copied to clipboard — paste it as your first message." >&2
+    else
+        echo "Clipboard tool not found (pbcopy/xclip). Prompt printed below — copy it manually:" >&2
+        echo "---" >&2
+        cat "$file" >&2
+        echo "---" >&2
+    fi
+}
+
+parse_args "$@"
+
+resume_file=""
+if [[ -n "$RESUME_FILE" ]]; then
+    # Explicit path supplied — must exist.
+    if [[ ! -f "$RESUME_FILE" ]]; then
+        echo "Error: file not found: $RESUME_FILE" >&2
+        exit 1
+    fi
+    resume_file="$RESUME_FILE"
+else
+    # Collect candidates. With --worktree, scope to that one worktree (at any
+    # depth). Otherwise the prompt nearest the current directory (within this
+    # worktree) wins; only when there is none do we scan every worktree and offer
+    # a picker, falling back to a plain directory walk-up outside a git repo.
+    candidates=()
+    not_found_msg="no RESUME-PROMPT.md found in current directory or any parent (up to \$HOME)."
+    if [[ -n "$WORKTREE_NAME" ]]; then
+        not_found_msg="no RESUME-PROMPT.md found in worktree '$WORKTREE_NAME' (does the worktree exist?)."
+        while IFS= read -r line; do
+            [[ -n "$line" ]] && candidates+=("$line")
+        done < <(find_worktree_resume "$WORKTREE_NAME" 2>/dev/null || true)
+    else
+        nearest=""
+        nearest="$(find_resume_in_worktree)" || true
+        if [[ -n "$nearest" ]]; then
+            candidates+=("$nearest")
+        else
+            while IFS= read -r line; do
+                [[ -n "$line" ]] && candidates+=("$line")
+            done < <(find_all_worktree_resumes | sort -u)
+
+            if [[ ${#candidates[@]} -eq 0 ]]; then
+                found=""
+                found="$(find_resume)" || true
+                [[ -n "$found" ]] && candidates+=("$found")
+            fi
+        fi
+    fi
+
+    if [[ ${#candidates[@]} -eq 0 ]]; then
+        resume_file=""
+        if [[ ${#CLAUDE_ARGS[@]} -eq 0 ]]; then
+            echo "Error: $not_found_msg" >&2
+            exit 1
+        fi
+        # No resume prompt, but claude args were passed — launch claude with them.
+        echo "Warning: no RESUME-PROMPT.md found; launching claude with passed arguments only." >&2
+    elif [[ ${#candidates[@]} -eq 1 ]]; then
+        resume_file="${candidates[0]}"
+    else
+        resume_file="$(pick_resume_interactive "${candidates[@]}")" || exit 1
+    fi
+fi
+
+if [[ -n "$resume_file" ]]; then
+    echo "Resuming from: $resume_file" >&2
+    load_resume_flags "$resume_file"
+    merge_resume_flags
+    copy_to_clipboard "$resume_file"
+fi
+
+CLAUDE_BIN="claude${CLAUDE_SUFFIX}"
+if ! command -v "$CLAUDE_BIN" &>/dev/null; then
+    echo "Error: '$CLAUDE_BIN' not found on \$PATH." >&2
+    [[ -n "$CLAUDE_SUFFIX" ]] && \
+        echo "       Install the profile shim first (see claude-profile/setup/add-profile.sh)." >&2
+    exit 1
+fi
+
+exec "$CLAUDE_BIN" ${CLAUDE_ARGS[@]+"${CLAUDE_ARGS[@]}"}

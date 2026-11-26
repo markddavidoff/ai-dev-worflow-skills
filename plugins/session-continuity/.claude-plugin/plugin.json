@@ -1,0 +1,8 @@
+{
+  "name": "session-continuity",
+  "version": "0.1.0",
+  "description": "Pause, checkpoint, and cleanly resume Claude Code sessions without losing context.",
+  "author": {
+    "name": "Mark Davidoff"
+  }
+}
