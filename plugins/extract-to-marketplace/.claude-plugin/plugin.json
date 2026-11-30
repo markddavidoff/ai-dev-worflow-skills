@@ -1,0 +1,8 @@
+{
+  "name": "extract-to-marketplace",
+  "version": "0.1.0",
+  "description": "Carve a subset of a monorepo's Claude Code skills into an installable plugin and land it in a marketplace, with dependency vendoring, leak scanning, and surface polish built in.",
+  "author": {
+    "name": "Mark Davidoff"
+  }
+}

@@ -1,0 +1,5 @@
+# Scratch working directories for in-flight extraction runs — staged
+# (vendored) skill copies and scaffolded marketplaces under construction.
+# Never committed: each run's output either gets published as its own
+# repo/PR, or discarded.
+runs/

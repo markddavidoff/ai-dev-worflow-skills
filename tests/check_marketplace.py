@@ -4,10 +4,10 @@
 Checks:
 - the file is valid JSON (parsed with json.load, not a regex/string check)
 - top-level "name" is "ai-development-skills"
-- "plugins" has exactly one entry
-- that entry's "name" is "session-continuity" and "source" is
-  "./plugins/session-continuity"
-- the resolved source path exists on disk, relative to the repo root
+- "plugins" is a non-empty list
+- every entry has a "name" and a "source" of the form "./plugins/<name>"
+- every entry's resolved source path exists on disk, relative to the repo root
+- plugin names are unique
 
 Exits non-zero with a clear message on any failure; prints a pass line on success.
 """
@@ -38,26 +38,27 @@ def main() -> None:
         fail(f'expected name == "ai-development-skills", got {data.get("name")!r}')
 
     plugins = data.get("plugins")
-    if not isinstance(plugins, list):
-        fail(f'expected "plugins" to be a list, got {type(plugins).__name__}')
+    if not isinstance(plugins, list) or not plugins:
+        fail(f'expected "plugins" to be a non-empty list, got {plugins!r}')
 
-    if len(plugins) != 1:
-        fail(f"expected exactly one plugin entry, got {len(plugins)}")
+    seen_names = set()
+    for plugin in plugins:
+        name = plugin.get("name")
+        if not name:
+            fail(f"plugin entry missing a name: {plugin!r}")
+        if name in seen_names:
+            fail(f"duplicate plugin name: {name!r}")
+        seen_names.add(name)
 
-    plugin = plugins[0]
+        source = plugin.get("source")
+        if source != f"./plugins/{name}":
+            fail(f'plugin {name!r}: expected source == "./plugins/{name}", got {source!r}')
 
-    if plugin.get("name") != "session-continuity":
-        fail(f'expected plugin name == "session-continuity", got {plugin.get("name")!r}')
+        source_path = REPO_ROOT / source
+        if not source_path.exists():
+            fail(f"plugin {name!r}: source path does not exist on disk: {source_path}")
 
-    source = plugin.get("source")
-    if source != "./plugins/session-continuity":
-        fail(f'expected plugin source == "./plugins/session-continuity", got {source!r}')
-
-    source_path = REPO_ROOT / source
-    if not source_path.exists():
-        fail(f"plugin source path does not exist on disk: {source_path}")
-
-    print("PASS: marketplace.json is valid and session-continuity plugin source resolves")
+    print(f"PASS: marketplace.json is valid and {len(plugins)} plugin source(s) resolve")
 
 
 if __name__ == "__main__":

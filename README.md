@@ -1,21 +1,29 @@
 # ai-development-skills
 
 A [Claude Code plugin marketplace](https://docs.claude.com/en/docs/claude-code/plugin-marketplaces)
-with one plugin, **session-continuity**: a toolkit for pausing a Claude Code session mid-task and
-resuming it later — in a fresh session — without losing context.
+with two plugins:
+
+- **session-continuity** — a toolkit for pausing a Claude Code session mid-task and resuming it
+  later, in a fresh session, without losing context.
+- **extract-to-marketplace** — carves a subset of a monorepo's Claude Code skills into an
+  installable plugin and lands it in a marketplace like this one, with dependency vendoring, leak
+  scanning, and surface polish built in.
 
 ## Quickstart
 
-1. Add the marketplace and install the plugin:
+1. Add the marketplace:
    ```
    /plugin marketplace add markddavidoff/ai-development-skills
    ```
-   then install `session-continuity` from the marketplace.
-2. Run `/install-session-clis` to put the `claude-resume` and `paused-sessions` command-line
-   tools on your `PATH` (symlinked into `~/.local/bin`).
-3. That's it. The `resume-guard` hook registers itself automatically — no settings edit needed.
+2. Install whichever plugin(s) you want from the marketplace — `session-continuity`,
+   `extract-to-marketplace`, or both.
+3. For `session-continuity`: run `/install-session-clis` to put the `claude-resume` and
+   `paused-sessions` command-line tools on your `PATH` (symlinked into `~/.local/bin`). The
+   `resume-guard` hook registers itself automatically — no settings edit needed.
 
 ## What's inside
+
+### session-continuity
 
 - **pause-project** (skill) — captures an in-flight project into `RESUME-PROMPT.md` and
   `docs/session-state.md` so a fresh session can resume cleanly.
@@ -27,6 +35,19 @@ resuming it later — in a fresh session — without losing context.
   scanning for `RESUME-PROMPT.md` files.
 - **resume-guard** (hook) — a SessionStart hook that nudges you to resume in a fresh session
   instead of reloading a resume prompt into an already-warm one.
+
+### extract-to-marketplace
+
+- **extract-to-marketplace** (skill) — carves a named subset of a monorepo's skills into an
+  installable plugin: builds the dependency graph, vendors approved out-of-subset dependencies,
+  proposes plugin groupings, scaffolds each plugin plus its `marketplace.json`, and proves each
+  bundle actually installs in isolation before recommending a destination.
+- **oss-leak-guard** (skill) — scans a repo for material that shouldn't ship publicly: absolute
+  paths, tracker references, internal URLs, risky symlinks, and operator-confirmed private
+  vocabulary.
+- **oss-surface-polish** (skill) — drafts or checks a repo's public-facing surface (README,
+  LICENSE, CONTRIBUTING, SECURITY, ...) and reviews the first-five-minutes experience from a
+  newcomer's seat.
 
 ## License
 

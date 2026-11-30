@@ -1,0 +1,51 @@
+# extract-to-marketplace/known-marketplaces.toml
+#
+# The operator's maintained set of marketplace repos they have push access
+# to. extract-to-marketplace's step 7 (recommend a destination) reads this
+# file and weighs each confirmed plugin against it: a plugin with no
+# thematic home here gets recommended a new standalone marketplace repo; a
+# plugin matching one entry's `theme` gets recommended as a contribution to
+# that marketplace instead. The operator always confirms or overrides the
+# recommendation — this file only informs it.
+#
+# This file ships with NO real entries. Add one `[[marketplace]]` block per
+# marketplace as you gain push access to it. Nothing here is ever treated as
+# a destination unless the operator put it there.
+#
+# Fields:
+#   name               short id used in prompts and reports
+#   repo               git URL or "owner/repo" slug
+#   marketplace_path   path inside the repo to the directory that holds
+#                      .claude-plugin/marketplace.json ("." if that's the
+#                      repo root)
+#   push_access        true if the operator can push directly; false means
+#                      every contribution goes through a PR regardless of
+#                      contribution_mode
+#   contribution_mode  "push" or "pr" — which outward action step 8 takes
+#                      when this marketplace is the confirmed destination
+#   theme              one-line fit heuristic: what kind of plugin belongs
+#                      here, used to judge "matches a known marketplace's
+#                      theme" in step 7
+#   notes              free-text context for the operator (access scope,
+#                      review expectations, anything step 7 should weigh)
+#
+# Example shape (uncomment and fill in with your own marketplaces — these
+# use neutral placeholder names and are not real):
+#
+# [[marketplace]]
+# name = "example-marketplace"
+# repo = "example-org/example-marketplace"
+# marketplace_path = "."
+# push_access = true
+# contribution_mode = "push"
+# theme = "general-purpose Claude Code skills"
+# notes = "Personal marketplace; direct push is fine for small additions."
+#
+# [[marketplace]]
+# name = "example-bdd-marketplace"
+# repo = "example-org/example-bdd-tools"
+# marketplace_path = "marketplace"
+# push_access = false
+# contribution_mode = "pr"
+# theme = "BDD / Gherkin tooling"
+# notes = "Shared with other maintainers; always open a PR, never push directly."

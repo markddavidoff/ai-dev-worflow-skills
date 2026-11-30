@@ -4,8 +4,8 @@
     "name": "Mark Davidoff"
   },
   "metadata": {
-    "description": "AI development skills marketplace: tools for keeping Claude Code sessions pausable, resumable, and checkpointed across interruptions.",
-    "version": "0.1.0"
+    "description": "AI development skills marketplace: tools for keeping Claude Code sessions pausable, resumable, and checkpointed across interruptions, and for publishing a monorepo's own skills as installable plugins.",
+    "version": "0.2.0"
   },
   "plugins": [
     {
@@ -20,6 +20,20 @@
         "pause",
         "checkpoint",
         "continuity"
+      ]
+    },
+    {
+      "name": "extract-to-marketplace",
+      "source": "./plugins/extract-to-marketplace",
+      "description": "Carve a subset of a monorepo's skills into an installable plugin and land it in a marketplace, with dependency vendoring, leak scanning, and surface polish built in.",
+      "version": "0.1.0",
+      "category": "productivity",
+      "keywords": [
+        "plugin",
+        "marketplace",
+        "publishing",
+        "open-source",
+        "skills"
       ]
     }
   ]
