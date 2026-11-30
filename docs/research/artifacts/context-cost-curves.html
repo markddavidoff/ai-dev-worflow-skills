@@ -1,0 +1,442 @@
+<title>Context Cost Curves</title>
+<style>
+  :root {
+    color-scheme: light;
+    --plane: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+    --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10);
+    --s-nocache: #4a3aa7; --s-warm: #2a78d6; --s-restart: #eb6834; --s-builtin: #b07600; --s-compact: #1baf7a;
+    --good: #0ca30c; --critical: #d03b3b; --good-ink: #006300; --chip: rgba(11,11,11,0.05);
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    color-scheme: dark; --plane: #0d0d0d; --surface: #1a1a19; --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.12);
+    --s-nocache: #9085e9; --s-warm: #3987e5; --s-restart: #d95926; --s-builtin: #e0a52e; --s-compact: #199e70;
+    --good: #0ca30c; --critical: #e06060; --good-ink: #0ca30c; --chip: rgba(255,255,255,0.07); } }
+  :root[data-theme="dark"] {
+    color-scheme: dark; --plane: #0d0d0d; --surface: #1a1a19; --ink: #ffffff; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.12);
+    --s-nocache: #9085e9; --s-warm: #3987e5; --s-restart: #d95926; --s-builtin: #e0a52e; --s-compact: #199e70;
+    --good: #0ca30c; --critical: #e06060; --good-ink: #0ca30c; --chip: rgba(255,255,255,0.07); }
+
+  body { background: var(--plane); color: var(--ink); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0; }
+  .wrap { max-width: 920px; margin: 0 auto; padding-block: 40px 72px; padding-inline: 20px; }
+  header { margin-bottom: 30px; }
+  .eyebrow { font-size: 12px; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  h1 { font-size: clamp(28px, 6vw, 42px); line-height: 1.05; margin: 10px 0 14px; text-wrap: balance; letter-spacing: -0.02em; }
+  .lede { font-size: 17px; color: var(--ink-2); max-width: 62ch; }
+  h2 { font-size: 22px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .sec-note { color: var(--ink-2); max-width: 66ch; margin: 0 0 18px; }
+  section { margin-top: 46px; }
+  .assume { margin-top: 18px; font-size: 13px; color: var(--ink-2); background: var(--chip); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .assume b { color: var(--ink); }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; background: var(--chip); padding: 1px 5px; border-radius: 5px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px 16px 10px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px 16px; margin: 2px 2px 10px; }
+  .legend button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink-2); border-radius: 6px; padding: 2px 4px; }
+  .legend button:focus-visible { outline: 2px solid var(--s-warm); outline-offset: 2px; }
+  .legend .sw { width: 22px; height: 3px; border-radius: 2px; flex: none; }
+  .legend button[aria-pressed="false"] { opacity: .3; }
+  .legend button[aria-pressed="false"] .sw { background: var(--muted) !important; }
+  .legend .nm { font-weight: 600; color: var(--ink); }
+  figure { margin: 0; }
+  svg { width: 100%; height: auto; display: block; touch-action: pan-y; }
+  .tbl-toggle { all: unset; cursor: pointer; font-size: 12.5px; color: var(--s-warm); font-weight: 600; padding: 6px 2px; display: inline-block; }
+  .tbl-toggle:focus-visible { outline: 2px solid var(--s-warm); outline-offset: 2px; }
+  table { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; margin-top: 6px; }
+  th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--grid); }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { color: var(--muted); font-weight: 600; }
+  .scroll-x { overflow-x: auto; }
+  .callout { margin-top: 18px; border: 1px solid var(--border); border-left: 3px solid var(--s-compact); border-radius: 10px; padding: 13px 15px; font-size: 14px; color: var(--ink-2); background: var(--surface); }
+  .callout b { color: var(--ink); }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 18px 24px; align-items: flex-end; margin-bottom: 16px; }
+  .ctl { display: flex; flex-direction: column; gap: 5px; flex: 1 1 200px; }
+  .ctl label { font-size: 12px; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .ctl .val { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .ctl input[type=range] { width: 100%; accent-color: var(--s-compact); }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+  .seg button { all: unset; cursor: pointer; padding: 7px 14px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .seg button[aria-pressed="true"] { background: var(--s-compact); color: #fff; }
+  .seg button:focus-visible { outline: 2px solid var(--s-warm); outline-offset: 2px; }
+  .verdict-bar { margin-top: 16px; border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; background: var(--chip); font-size: 14.5px; color: var(--ink); }
+  .verdict-bar b { font-weight: 700; }
+  .verdict-bar .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-right: 6px; color: #fff; }
+
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 22px; }
+  @media (max-width: 680px) { .cols { grid-template-columns: 1fr; } }
+  .verdict { border: 1px solid var(--border); border-radius: 14px; padding: 16px 16px 6px; background: var(--surface); }
+  .verdict h3 { display: flex; align-items: center; gap: 9px; font-size: 16px; margin: 0 0 10px; }
+  .verdict h3 .dot { width: 11px; height: 11px; border-radius: 50%; flex: none; }
+  .verdict.save { border-top: 3px solid var(--good); }
+  .verdict.cost { border-top: 3px solid var(--critical); }
+  .verdict ul { margin: 0; padding: 0; list-style: none; }
+  .verdict li { position: relative; padding: 0 0 12px 22px; color: var(--ink-2); font-size: 14px; }
+  .verdict li b { color: var(--ink); }
+  .verdict li::before { position: absolute; left: 0; top: -1px; font-weight: 700; }
+  .verdict.save li::before { content: "\2193"; color: var(--good-ink); }
+  .verdict.cost li::before { content: "\2191"; color: var(--critical); }
+  .break { margin-top: 20px; display: flex; flex-wrap: wrap; gap: 14px; }
+  .tile { flex: 1 1 200px; background: var(--chip); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .tile .k { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .tile .v { font-size: 30px; font-weight: 650; letter-spacing: -0.02em; margin: 3px 0 2px; }
+  .tile .d { font-size: 13px; color: var(--ink-2); }
+  .repoint { display: grid; gap: 12px; margin-top: 6px; }
+  .step { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: start; }
+  .step .n { width: 26px; height: 26px; border-radius: 50%; background: var(--s-compact); color: #fff; font-weight: 700; font-size: 13px; display: grid; place-items: center; flex: none; }
+  .step .t { color: var(--ink-2); font-size: 14px; } .step .t b { color: var(--ink); }
+  .limit { margin-top: 16px; border: 1px solid var(--border); border-left: 3px solid var(--s-restart); border-radius: 10px; padding: 12px 14px; font-size: 13.5px; color: var(--ink-2); background: var(--surface); } .limit b { color: var(--ink); }
+  .shrink { display: grid; grid-template-columns: 1fr; gap: 20px; }
+  @media (min-width: 640px) { .shrink { grid-template-columns: 1fr 1fr 1fr; } }
+  .shrink h4 { font-size: 14px; margin: 0 0 9px; letter-spacing: -0.01em; }
+  .shrink ul { margin: 0; padding: 0; list-style: none; }
+  .shrink li { font-size: 13.5px; color: var(--ink-2); padding: 0 0 9px 20px; position: relative; }
+  .shrink li b { color: var(--ink); } .shrink li code { font-size: .9em; }
+  .shrink .y::before { content: "\2713"; color: var(--good-ink); font-weight: 800; position: absolute; left: 0; }
+  .shrink .n::before { content: "\2192"; color: var(--muted); font-weight: 800; position: absolute; left: 0; }
+  .tip { fill: var(--surface); stroke: var(--border); }
+  footer { margin-top: 54px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--grid); padding-top: 16px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Context · Cache · Cost</div>
+    <h1>Context Cost Curves</h1>
+    <p class="lede">What a long Claude session costs as context grows, how much the prompt cache saves you,
+      and — the decision that matters — when to just keep going, when to let built-in compaction run, and
+      when it pays to refresh into a new session.</p>
+    <div class="assume">
+      <b>Model.</b> Illustrative, Opus 4.8 rates: input <b>$5/M</b>, cache&nbsp;read <b>$0.50/M</b> (0.1×),
+      cache&nbsp;write <b>$6.25/M</b> (1.25×). Context = a stable <b>base</b> (system + CLAUDE.md + tools +
+      loaded files) plus a growing <b>conversation</b>; +15K/turn. Output held constant. Shapes, not exact dollars.
+    </div>
+  </header>
+
+  <section>
+    <h2>1 · Where the tokens go</h2>
+    <p class="sec-note"><b>Warm</b> never sheds. <b>Restart</b> drops to a reloaded floor but forfeits the cache.
+      <b>Built-in compaction</b> summarizes the whole session. <b>Refocus</b> (this tooling) keeps only what the
+      next step needs and drops closed threads — so it lands lowest.</p>
+    <div class="card">
+      <div class="legend" id="leg_size"></div>
+      <figure><svg id="chartSize" viewBox="0 0 880 360" role="img" aria-label="Context size across 24 turns"></svg></figure>
+      <button class="tbl-toggle" data-tbl="tblSize" aria-expanded="false">Show data table</button>
+      <div class="scroll-x" id="tblSize" hidden></div>
+    </div>
+    <div class="callout"><b>Why refocus goes lower than built-in compaction.</b> Built-in compaction condenses the
+      <i>entire</i> transcript, keeping a trace of every thread. This tooling asks "what do we need next?" and drops
+      finished threads outright, so its prefix is smaller and stays smaller. The trade is honest — it's a
+      <i>forward bet</i>: drop a thread you later need and it's gone, where a summary kept a breadcrumb.</p>
+  </section>
+
+  <section>
+    <h2>2 · What it costs — and what the cache is worth</h2>
+    <p class="sec-note">Cumulative input-side spend. Toggle <b>No cache</b> on to see the ceiling: the same context,
+      full price every turn — ~10× the warm reads. That gap <i>is</i> the cache's value, and it's what a restart
+      throws away.</p>
+    <div class="card">
+      <div class="legend" id="leg_cost"></div>
+      <figure><svg id="chartCost" viewBox="0 0 880 360" role="img" aria-label="Cumulative input cost across 24 turns"></svg></figure>
+      <button class="tbl-toggle" data-tbl="tblCost" aria-expanded="false">Show data table</button>
+      <div class="scroll-x" id="tblCost" hidden></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>3 · Which move, when — the inflection points</h2>
+    <p class="sec-note">At a decision point you have three options. This plots the cost of the <b>next N turns</b>
+      for each, and marks where they cross. Drag the sliders — the crossover moves, and the deciding variable is
+      the <b>base size</b> a restart forfeits.</p>
+    <div class="card">
+      <div class="controls">
+        <div class="ctl"><label>Stable base <span class="val" id="baseLbl"></span></label>
+          <input type="range" id="baseR" min="20" max="320" step="10" value="40" aria-label="stable base size (K tokens)"></div>
+        <div class="ctl"><label>Conversation now <span class="val" id="convLbl"></span></label>
+          <input type="range" id="convR" min="30" max="400" step="10" value="165" aria-label="current conversation size (K tokens)"></div>
+        <div class="ctl" style="flex:0 0 auto"><label>Cache state</label>
+          <div class="seg" id="cacheSeg"><button data-c="warm" aria-pressed="true">Warm</button><button data-c="cold" aria-pressed="false">Expired</button></div></div>
+      </div>
+      <div class="legend" id="leg_dec"></div>
+      <figure><svg id="chartDec" viewBox="0 0 880 360" role="img" aria-label="Cost of the next N turns for continue, built-in compaction, and refresh"></svg></figure>
+      <button class="tbl-toggle" data-tbl="tblDec" aria-expanded="false">Show data table</button>
+      <div class="scroll-x" id="tblDec" hidden></div>
+      <div class="verdict-bar" id="verdict"></div>
+    </div>
+
+    <div class="cols">
+      <div class="verdict save">
+        <h3><span class="dot" style="background:var(--good)"></span>Refresh / refocus wins when…</h3>
+        <ul>
+          <li><b>The cache has expired.</b> Nothing warm to forfeit, so the smallest, sharpest prefix wins — and you get durable handoff for free.</li>
+          <li><b>The base is small and the bloat is large.</b> Little to cold-rewrite, lots of stale conversation to drop.</li>
+          <li><b>You'll keep working a while.</b> A smaller ongoing prefix only pays off across enough later turns.</li>
+          <li><b>Across sessions, machines, or people.</b> A reviewed <code>RESUME-PROMPT.md</code> carries intent nothing else does.</li>
+        </ul>
+      </div>
+      <div class="verdict cost">
+        <h3><span class="dot" style="background:var(--critical)"></span>Stay warm instead when…</h3>
+        <ul>
+          <li><b>The base is large.</b> Forfeiting a big warm base (CLAUDE.md, tools, loaded files) means a premium cold-rewrite that rarely pays back.</li>
+          <li><b>You'll stop soon.</b> Any shrink's upfront cost needs future turns to amortize.</li>
+          <li><b>Warm + real bloat + long horizon →</b> use <b>built-in compaction</b>: it shrinks in place without forfeiting the warm base.</li>
+          <li><b>Little to shed.</b> The pass costs tokens for a reduction that wasn't there.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>4 · Shrinking your stable base</h2>
+    <p class="sec-note">Section 3 makes base size the lever that decides everything — so here's how to actually
+      shrink it in Claude Code, and which moves genuinely <b>remove</b> content from the cached base (✓) versus
+      only <b>reorganize</b> it (→). <i>Current-build mechanisms; confirm the setting keys against your version.</i></p>
+    <div class="card" style="padding-bottom:18px">
+      <div class="shrink">
+        <div>
+          <h4>Skills — defer the specialized ones</h4>
+          <ul>
+            <li class="y"><b><code>skillOverrides</code>: <code>name-only</code> / <code>off</code></b> — drops the full description from the model's index; the skill stays user-invocable.</li>
+            <li class="y"><b>Frontmatter</b> <code>disable-model-invocation</code> / <code>user-invocable: false</code> per skill.</li>
+            <li class="y"><b><code>/skill-doctor</code></b> — find and disable the skills you don't use.</li>
+            <li class="n">Per-directory <code>.claude/skills/</code> — reorganizes only; descriptions still accumulate.</li>
+          </ul>
+        </div>
+        <div>
+          <h4>MCP — mostly automatic</h4>
+          <ul>
+            <li class="y"><b>Tool Search</b> (default on Claude 4.5+) already keeps <i>all</i> MCP tool schemas out of the base — fetched on demand. Bonus: adding/removing a server then doesn't bust the cache.</li>
+            <li class="y"><b><code>.mcp.json</code> project scope</b> — loads only project servers, not your whole user-level set.</li>
+          </ul>
+        </div>
+        <div>
+          <h4>CLAUDE.md — split &amp; exclude</h4>
+          <ul>
+            <li class="y"><b>Start in the subdirectory</b> you're working in — skips sibling CLAUDE.md files.</li>
+            <li class="y"><b>Per-directory CLAUDE.md</b> — subtree files load only when you're in them.</li>
+            <li class="y"><b><code>claudeMdExcludes</code></b> globs — skip trees entirely.</li>
+            <li class="y"><b>Path-scoped <code>.claude/rules/*.md</code></b> (<code>paths:</code> frontmatter) — defers to file-access time.</li>
+            <li class="n">No <code>@import</code> / in-file lazy loading — a CLAUDE.md loads whole or not at all.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="break">
+      <div class="tile"><div class="k">Start here · 1</div><div class="v" style="font-size:19px">Start in the subdir</div><div class="d">skips sibling CLAUDE.md at session open</div></div>
+      <div class="tile"><div class="k">Start here · 2</div><div class="v" style="font-size:19px"><code>/skill-doctor</code></div><div class="d">disable skills you don't invoke</div></div>
+      <div class="tile"><div class="k">Start here · 3</div><div class="v" style="font-size:19px"><code>claudeMdExcludes</code></div><div class="d">drop trees you never touch</div></div>
+    </div>
+    <div class="limit"><b>Before scripting a profile:</b> <code>skillOverrides</code>, <code>claudeMdExcludes</code>, and
+      path-scoped rules are current-build features (Tool Search stable v2.1.210+; availability varies on
+      Bedrock/Vertex/Foundry). Confirm the exact keys against your version — and drive the skill disable-list from
+      what you <i>actually invoke</i>, not a guess.</div>
+  </section>
+
+  <section>
+    <h2>5 · Can the cache follow you into the new session?</h2>
+    <p class="sec-note">You can't <i>move</i> a cache entry — it's keyed by the exact prefix bytes, the model, and
+      the workspace, and lives only for its TTL. "Repointing" means making the new session rebuild a prefix the old
+      one already cached, so its first turn <b>reads</b> instead of cold-writes.</p>
+    <div class="repoint">
+      <div class="step"><div class="n">1</div><div class="t"><b>Emit a deterministic, stable-ordered resume prefix.</b>
+        Reconstruct system + instructions + the same initial files in the same byte order the old session cached, within TTL, and the new session reads that entry instead of writing it.</div></div>
+      <div class="step"><div class="n">2</div><div class="t"><b>Pre-warm on resume.</b> Fire a <code>max_tokens: 0</code>
+        request against the resume prefix as the session opens — it prefills the cache for a cheap read and the first real turn lands warm.</div></div>
+      <div class="step"><div class="n">3</div><div class="t"><b>Keep shed context cache-identical.</b> When a lazy-loaded topic file is re-included, re-include it verbatim so it reuses the cached block rather than writing a new one.</div></div>
+    </div>
+    <div class="limit"><b>Honest limits.</b> Cross-session reuse only works <b>within the TTL</b> (5 min, or 1 hr) and on an
+      <b>exact prefix match</b> — a small curated resume is a new, tiny prefix anyway, so repointing only pays when you reload
+      <i>large</i> shared context. And inside Claude Code the harness owns the prefix and the cache; a skill can't force reuse —
+      only keep what it emits deterministic and stable-ordered so the harness <i>can</i>.</div>
+  </section>
+
+  <footer>Illustrative model for reasoning about context economics — not billing figures. Cache rates per Anthropic
+    prompt-caching pricing (Opus 4.8). Charts are colorblind-checked; each has a data table and a toggleable legend.</footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var BASE = 40000, DELTA = 15000, TURNS = 24, CUT = 12;
+  var READ = 0.5 / 1e6, WRITE = 6.25 / 1e6, INPUT = 5 / 1e6;
+  var RESTART_RELOAD = 0.70, BUILTIN_KEEP = 0.45, REFOCUS_KEEP = 0.22;
+
+  function grow(keep) { var a = []; for (var i = 0; i <= TURNS; i++) {
+    if (i < CUT) a.push(BASE + DELTA * i); else { var b = keep * (BASE + DELTA * (CUT - 1)); a.push(b + DELTA * (i - CUT + 1)); } } return a; }
+  var warmCtx = grow(1.0), restartCtx = grow(RESTART_RELOAD), builtinCtx = grow(BUILTIN_KEEP), refocusCtx = grow(REFOCUS_KEEP);
+  function warmCost() { var c = [], r = 0; for (var i = 0; i <= TURNS; i++) { r += (i === 0) ? BASE * WRITE : warmCtx[i - 1] * READ + DELTA * WRITE; c.push(r); } return c; }
+  function noCacheCost() { var c = [], r = 0; for (var i = 0; i <= TURNS; i++) { r += warmCtx[i] * INPUT; c.push(r); } return c; }
+  function restartCost() { var c = [], r = 0; for (var i = 0; i <= TURNS; i++) { var x;
+    if (i === 0) x = BASE * WRITE; else if (i < CUT) x = restartCtx[i - 1] * READ + DELTA * WRITE;
+    else if (i === CUT) { var rl = RESTART_RELOAD * (BASE + DELTA * (CUT - 1)); x = rl * WRITE + DELTA * WRITE; }
+    else x = restartCtx[i - 1] * READ + DELTA * WRITE; r += x; c.push(r); } return c; }
+  function shrinkCost(ctx, keep) { var c = [], r = 0, full = BASE + DELTA * (CUT - 1); for (var i = 0; i <= TURNS; i++) { var x;
+    if (i === 0) x = BASE * WRITE; else if (i < CUT) x = ctx[i - 1] * READ + DELTA * WRITE;
+    else if (i === CUT) x = full * READ + (keep * full) * WRITE + DELTA * WRITE; else x = ctx[i - 1] * READ + DELTA * WRITE; r += x; c.push(r); } return c; }
+  var noCacheC = noCacheCost(), warmC = warmCost(), restartC = restartCost(), builtinC = shrinkCost(builtinCtx, BUILTIN_KEEP), refocusC = shrinkCost(refocusCtx, REFOCUS_KEEP);
+
+  var fmtK = function (v) { return Math.round(v / 1000) + "K"; };
+  var fmt$ = function (v) { return "$" + v.toFixed(2); };
+
+  var ENT = {
+    nocache: { nm: "No cache (full price)", col: "--s-nocache" },
+    warm: { nm: "Warm (do nothing)", col: "--s-warm" },
+    restart: { nm: "Restart fresh", col: "--s-restart" },
+    builtin: { nm: "Built-in compaction", col: "--s-builtin" },
+    refocus: { nm: "Refocus (this tooling)", col: "--s-compact" },
+    cont: { nm: "Continue cached", col: "--s-warm" },
+    bcomp: { nm: "Built-in compaction", col: "--s-builtin" },
+    refresh: { nm: "Refresh (this tooling)", col: "--s-compact" }
+  };
+  var hidden = {}; Object.keys(ENT).forEach(function (k) { hidden[k] = false; });
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+  // ---- decision (horizon) model ----
+  var DEC = { base: 40000, conv: 165000, warm: true };
+  var NMAX = 30;
+  function horizon() {
+    var base = DEC.base, conv = DEC.conv, warm = DEC.warm;
+    var rRead = warm ? READ : INPUT;      // cost to process the existing context at the decision
+    var C0 = base + conv;
+    var upA = warm ? 0 : C0 * WRITE;                                   // expired: re-warm full context once
+    var upB = conv * rRead + BUILTIN_KEEP * conv * WRITE + (warm ? 0 : base * WRITE);
+    var upC = conv * rRead + (base + REFOCUS_KEEP * conv) * WRITE;     // fresh session cold-writes base + refocused conv
+    var baseB = base + BUILTIN_KEEP * conv, baseC = base + REFOCUS_KEEP * conv;
+    var cont = [], bcomp = [], refresh = [], ra = upA, rb = upB, rc = upC;
+    for (var n = 0; n <= NMAX; n++) {
+      if (n > 0) {
+        ra += (C0 + (n - 1) * DELTA) * READ + DELTA * WRITE;
+        rb += (baseB + (n - 1) * DELTA) * READ + DELTA * WRITE;
+        rc += (baseC + (n - 1) * DELTA) * READ + DELTA * WRITE;
+      }
+      cont.push(ra); bcomp.push(rb); refresh.push(rc);
+    }
+    return { cont: cont, bcomp: bcomp, refresh: refresh };
+  }
+  function firstCross(a, b) { // smallest n where a < b (a becomes cheaper)
+    for (var n = 0; n <= NMAX; n++) if (a[n] < b[n]) return n; return -1; }
+
+  var charts = [
+    { svg: "chartSize", leg: "leg_size", tbl: "tblSize", ylab: "context (tokens)", yfmt: fmtK, vfmt: fmtK, tmax: TURNS, xl: "turn", cut: CUT, cutlab: "pause / shrink",
+      series: ["warm", "restart", "builtin", "refocus"], data: { warm: warmCtx, restart: restartCtx, builtin: builtinCtx, refocus: refocusCtx } },
+    { svg: "chartCost", leg: "leg_cost", tbl: "tblCost", ylab: "cumulative cost", yfmt: fmt$, vfmt: fmt$, tmax: TURNS, xl: "turn", cut: CUT, cutlab: "pause / shrink",
+      series: ["nocache", "warm", "restart", "builtin", "refocus"], data: { nocache: noCacheC, warm: warmC, restart: restartC, builtin: builtinC, refocus: refocusC } },
+    { svg: "chartDec", leg: "leg_dec", tbl: "tblDec", ylab: "cost of next N turns", yfmt: fmt$, vfmt: fmt$, tmax: NMAX, xl: "more turns (N)", cut: -1, cutlab: "",
+      series: ["cont", "bcomp", "refresh"], data: {} }
+  ];
+
+  var W = 880, H = 360, M = { t: 18, r: 98, b: 40, l: 60 };
+  var PW = W - M.l - M.r, PH = H - M.t - M.b;
+
+  function build(cfg) {
+    var svg = document.getElementById(cfg.svg);
+    var tmax = cfg.tmax;
+    var vis = cfg.series.filter(function (k) { return !hidden[k]; });
+    var maxY = 0; vis.forEach(function (k) { cfg.data[k].forEach(function (v) { if (v > maxY) maxY = v; }); });
+    if (maxY === 0) maxY = 1;
+    var niceMax = maxY * 1.08;
+    var x = function (i) { return M.l + PW * (i / tmax); };
+    var y = function (v) { return M.t + PH * (1 - v / niceMax); };
+    var f = "", g;
+    for (g = 0; g <= 4; g++) { var vy = niceMax * g / 4, yy = y(vy);
+      f += '<line x1="' + M.l + '" y1="' + yy + '" x2="' + (M.l + PW) + '" y2="' + yy + '" stroke="' + css("--grid") + '" stroke-width="1"/>';
+      f += '<text x="' + (M.l - 10) + '" y="' + (yy + 4) + '" text-anchor="end" font-size="11" fill="' + css("--muted") + '">' + cfg.yfmt(vy) + '</text>'; }
+    var xticks = tmax === TURNS ? [0, 6, 12, 18, 24] : [0, 10, 20, 30];
+    xticks.forEach(function (tk) { f += '<text x="' + x(tk) + '" y="' + (M.t + PH + 24) + '" text-anchor="middle" font-size="11" fill="' + css("--muted") + '">' + tk + '</text>'; });
+    f += '<text x="' + x(tmax / 2) + '" y="' + (M.t + PH + 38) + '" text-anchor="middle" font-size="11" fill="' + css("--muted") + '">' + cfg.xl + '</text>';
+    if (cfg.cut >= 0) { f += '<line x1="' + x(cfg.cut) + '" y1="' + M.t + '" x2="' + x(cfg.cut) + '" y2="' + (M.t + PH) + '" stroke="' + css("--axis") + '" stroke-width="1" stroke-dasharray="3 4"/>';
+      f += '<text x="' + (x(cfg.cut) + 5) + '" y="' + (M.t + 12) + '" font-size="10.5" fill="' + css("--muted") + '">' + cfg.cutlab + '</text>'; }
+    // crossover markers on the decision chart
+    if (cfg.svg === "chartDec" && cfg._cross) { cfg._cross.forEach(function (c) {
+      f += '<line x1="' + x(c.n) + '" y1="' + M.t + '" x2="' + x(c.n) + '" y2="' + (M.t + PH) + '" stroke="' + css(c.col) + '" stroke-width="1" stroke-dasharray="2 3" opacity="0.8"/>';
+      f += '<text x="' + x(c.n) + '" y="' + (M.t + PH - 4) + '" text-anchor="middle" font-size="10" font-weight="700" fill="' + css(c.col) + '">N=' + c.n + '</text>'; }); }
+    var ends = [];
+    vis.forEach(function (k) { var d = cfg.data[k], p = ""; for (var i = 0; i <= tmax; i++) p += (i ? "L" : "M") + x(i).toFixed(1) + " " + y(d[i]).toFixed(1) + " ";
+      f += '<path d="' + p + '" fill="none" stroke="' + css(ENT[k].col) + '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>';
+      f += '<circle cx="' + x(tmax) + '" cy="' + y(d[tmax]) + '" r="3.5" fill="' + css(ENT[k].col) + '"/>';
+      ends.push({ y: y(d[tmax]), text: cfg.yfmt(d[tmax]), col: css(ENT[k].col) }); });
+    ends.sort(function (a, b) { return a.y - b.y; });
+    for (var e = 1; e < ends.length; e++) if (ends[e].y - ends[e - 1].y < 14) ends[e].y = ends[e - 1].y + 14;
+    ends.forEach(function (o) { f += '<text x="' + (x(tmax) + 8) + '" y="' + (o.y + 4) + '" font-size="11.5" font-weight="600" fill="' + o.col + '">' + o.text + '</text>'; });
+    f += '<text transform="translate(14 ' + (M.t + PH / 2) + ') rotate(-90)" text-anchor="middle" font-size="11" fill="' + css("--muted") + '">' + cfg.ylab + '</text>';
+    f += '<g id="hv_' + cfg.svg + '" opacity="0"></g><rect x="' + M.l + '" y="' + M.t + '" width="' + PW + '" height="' + PH + '" fill="transparent" id="hit_' + cfg.svg + '"/>';
+    svg.innerHTML = f;
+    wireHover(cfg, x, y, tmax);
+  }
+  function wireHover(cfg, x, y, tmax) {
+    var svg = document.getElementById(cfg.svg), hit = document.getElementById("hit_" + cfg.svg), g = document.getElementById("hv_" + cfg.svg);
+    function move(ev) { var r = svg.getBoundingClientRect(); var i = Math.round(((ev.clientX - r.left) / r.width * W - M.l) / PW * tmax);
+      if (i < 0) i = 0; if (i > tmax) i = tmax; var xi = x(i);
+      var vis = cfg.series.filter(function (k) { return !hidden[k]; });
+      var parts = '<line x1="' + xi + '" x2="' + xi + '" y1="' + M.t + '" y2="' + (M.t + PH) + '" stroke="' + css("--axis") + '" stroke-width="1"/>', rows = "";
+      vis.forEach(function (k) { var v = cfg.data[k][i], yy = y(v);
+        parts += '<circle cx="' + xi + '" cy="' + yy + '" r="4" fill="' + css(ENT[k].col) + '" stroke="' + css("--surface") + '" stroke-width="1.5"/>';
+        rows += '<tspan x="10" dy="15"><tspan fill="' + css(ENT[k].col) + '">● </tspan><tspan fill="' + css("--ink-2") + '">' + cfg.vfmt(v) + '</tspan></tspan>'; });
+      var boxW = 124, boxH = 22 + vis.length * 15, bx = (xi + 12 + boxW > M.l + PW) ? xi - 12 - boxW : xi + 12;
+      parts += '<g transform="translate(' + bx + ' ' + (M.t + 4) + ')"><rect class="tip" width="' + boxW + '" height="' + boxH + '" rx="7"/>' +
+        '<text x="10" y="16" font-size="11" font-weight="700" fill="' + css("--ink") + '">' + cfg.xl.split(" ")[0] + ' ' + i + '</text>' +
+        '<text font-size="11.5" font-variant-numeric="tabular-nums">' + rows + '</text></g>';
+      g.innerHTML = parts; g.setAttribute("opacity", "1"); }
+    hit.addEventListener("mousemove", move);
+    hit.addEventListener("touchmove", function (ev) { if (ev.touches[0]) move(ev.touches[0]); }, { passive: true });
+    hit.addEventListener("mouseleave", function () { g.setAttribute("opacity", "0"); });
+  }
+  function buildLegend(cfg) { var leg = document.getElementById(cfg.leg); leg.innerHTML = "";
+    cfg.series.forEach(function (k) { var b = document.createElement("button"); b.setAttribute("aria-pressed", String(!hidden[k]));
+      b.innerHTML = '<span class="sw" style="background:' + css(ENT[k].col) + '"></span><span class="nm">' + ENT[k].nm + '</span>';
+      b.addEventListener("click", function () { hidden[k] = !hidden[k]; build(cfg); buildLegend(cfg); buildTable(cfg); }); leg.appendChild(b); }); }
+  function buildTable(cfg) { var host = document.getElementById(cfg.tbl); var cols = cfg.series.filter(function (k) { return !hidden[k]; });
+    var h = '<table><thead><tr><th>' + cfg.xl.split(" ")[0] + '</th>'; cols.forEach(function (k) { h += '<th>' + ENT[k].nm + '</th>'; }); h += '</tr></thead><tbody>';
+    for (var i = 0; i <= cfg.tmax; i += 2) { h += '<tr><td>' + i + '</td>'; cols.forEach(function (k) { h += '<td>' + cfg.vfmt(cfg.data[k][i]) + '</td>'; }); h += '</tr>'; }
+    host.innerHTML = h + '</tbody></table>'; }
+
+  function refreshDecision() {
+    var dec = charts[2]; var h = horizon(); dec.data = { cont: h.cont, bcomp: h.bcomp, refresh: h.refresh };
+    var nAB = firstCross(h.bcomp, h.cont);         // compact beats continue
+    var nReB = firstCross(h.refresh, h.bcomp);     // refresh beats built-in
+    var nReA = firstCross(h.refresh, h.cont);      // refresh beats continue
+    dec._cross = [];
+    if (nAB > 0) dec._cross.push({ n: nAB, col: "--s-builtin" });
+    if (nReB > 0) dec._cross.push({ n: nReB, col: "--s-compact" });
+    build(dec); buildLegend(dec); buildTable(dec);
+    // verdict
+    var winAtEnd = (h.refresh[NMAX] <= h.bcomp[NMAX] && h.refresh[NMAX] <= h.cont[NMAX]) ? "refresh"
+      : (h.bcomp[NMAX] <= h.cont[NMAX] ? "bcomp" : "cont");
+    var pill = function (k, t) { return '<span class="pill" style="background:' + css(ENT[k].col) + '">' + t + '</span>'; };
+    var v = "";
+    v += "<b>Short horizon:</b> " + (nAB > 0 ? "for the first <b>" + nAB + "</b> more turns, " + pill("cont", "CONTINUE") + "just keep going — no upfront cost to earn back. " : pill("cont", "CONTINUE") + "stays cheapest across this whole range. ");
+    if (nAB > 0) {
+      if (!DEC.warm) {
+        v += "<b>Cache expired:</b> nothing warm to protect, so " + pill("refresh", "REFRESH") + "the smallest prefix wins once you're past turn <b>" + (nReA > 0 ? nReA : nAB) + "</b> — and you get durable handoff for free.";
+      } else if (nReB > 0 && nReB <= NMAX) {
+        v += "<b>Warm, small base:</b> past turn <b>" + nReB + "</b>, " + pill("refresh", "REFRESH") + "overtakes built-in compaction — its smaller prefix outruns the base it had to re-write.";
+      } else {
+        v += "<b>Warm, large base:</b> " + pill("bcomp", "BUILT-IN COMPACT") + "wins the long game — refresh never catches up in " + NMAX + " turns, because forfeiting this base costs more than its extra shed saves.";
+      }
+    }
+    document.getElementById("verdict").innerHTML = v;
+  }
+
+  charts.forEach(function (c) { if (c.svg !== "chartDec") { build(c); buildLegend(c); buildTable(c); } });
+  refreshDecision();
+
+  // controls
+  function K(v) { return Math.round(v) + "K"; }
+  var baseR = document.getElementById("baseR"), convR = document.getElementById("convR");
+  function syncLabels() { document.getElementById("baseLbl").textContent = K(DEC.base / 1000); document.getElementById("convLbl").textContent = K(DEC.conv / 1000); }
+  baseR.addEventListener("input", function () { DEC.base = +baseR.value * 1000; syncLabels(); refreshDecision(); });
+  convR.addEventListener("input", function () { DEC.conv = +convR.value * 1000; syncLabels(); refreshDecision(); });
+  Array.prototype.forEach.call(document.querySelectorAll("#cacheSeg button"), function (b) {
+    b.addEventListener("click", function () { DEC.warm = b.getAttribute("data-c") === "warm";
+      Array.prototype.forEach.call(document.querySelectorAll("#cacheSeg button"), function (x) { x.setAttribute("aria-pressed", String((x.getAttribute("data-c") === "warm") === DEC.warm)); });
+      refreshDecision(); }); });
+  syncLabels();
+
+  Array.prototype.forEach.call(document.querySelectorAll(".tbl-toggle"), function (btn) {
+    btn.addEventListener("click", function () { var el = document.getElementById(btn.getAttribute("data-tbl")), show = el.hidden;
+      el.hidden = !show; btn.setAttribute("aria-expanded", String(show)); btn.textContent = show ? "Hide data table" : "Show data table"; }); });
+
+  var mq = window.matchMedia("(prefers-color-scheme: dark)");
+  if (mq.addEventListener) mq.addEventListener("change", function () {
+    charts.forEach(function (c) { if (c.svg !== "chartDec") { build(c); buildLegend(c); } }); refreshDecision(); });
+})();
+</script>
