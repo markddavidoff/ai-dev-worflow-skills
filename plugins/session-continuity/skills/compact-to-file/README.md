@@ -10,7 +10,7 @@ checkpointing a session that has covered 2+ distinct work threads and is large
 ## Installation
 
 This skill ships in the `session-continuity` plugin. Install the plugin from the
-`ai-development-skills` marketplace and the skill is discovered automatically —
+`ai-dev-worflow-skills` marketplace and the skill is discovered automatically —
 `SKILL.md` is the skill body Claude reads.
 
 ## Uninstallation

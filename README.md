@@ -1,4 +1,4 @@
-# ai-development-skills
+# ai-dev-worflow-skills
 
 A [Claude Code plugin marketplace](https://docs.claude.com/en/docs/claude-code/plugin-marketplaces)
 with two plugins:
@@ -13,7 +13,7 @@ with two plugins:
 
 1. Add the marketplace:
    ```
-   /plugin marketplace add markddavidoff/ai-development-skills
+   /plugin marketplace add markddavidoff/ai-dev-worflow-skills
    ```
 2. Install whichever plugin(s) you want from the marketplace — `session-continuity`,
    `extract-to-marketplace`, or both.

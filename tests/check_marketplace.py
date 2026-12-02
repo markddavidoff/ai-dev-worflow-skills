@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Validate .claude-plugin/marketplace.json for the ai-development-skills marketplace.
+"""Validate .claude-plugin/marketplace.json for the ai-dev-worflow-skills marketplace.
 
 Checks:
 - the file is valid JSON (parsed with json.load, not a regex/string check)
-- top-level "name" is "ai-development-skills"
+- top-level "name" is "ai-dev-worflow-skills"
 - "plugins" is a non-empty list
 - every entry has a "name" and a "source" of the form "./plugins/<name>"
 - every entry's resolved source path exists on disk, relative to the repo root
@@ -34,8 +34,8 @@ def main() -> None:
     except json.JSONDecodeError as e:
         fail(f"manifest is not valid JSON: {e}")
 
-    if data.get("name") != "ai-development-skills":
-        fail(f'expected name == "ai-development-skills", got {data.get("name")!r}')
+    if data.get("name") != "ai-dev-worflow-skills":
+        fail(f'expected name == "ai-dev-worflow-skills", got {data.get("name")!r}')
 
     plugins = data.get("plugins")
     if not isinstance(plugins, list) or not plugins:

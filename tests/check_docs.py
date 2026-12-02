@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate top-level docs for the ai-development-skills marketplace.
+"""Validate top-level docs for the ai-dev-worflow-skills marketplace.
 
 Checks:
 - README.md exists and is non-empty
